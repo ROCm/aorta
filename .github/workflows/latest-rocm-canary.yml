@@ -144,13 +144,14 @@ jobs:
       # public. Never hard-fail the canary on a login problem.
       - name: Log in to container registry
         env:
-          ROCM_SHARED_KEY: ${{ secrets.ROCM_SHARED_KEY }}
+          DOCKER_HUB_USERNAME: ${{ vars.DOCKER_HUB_USERNAME }}
+          DOCKER_HUB_READ: ${{ secrets.DOCKER_HUB_READ }}
         run: |
-          if [ -z "${ROCM_SHARED_KEY}" ]; then
-            echo "ROCM_SHARED_KEY not set; using anonymous pulls (base image is public)."
+          if [ -z "${DOCKER_HUB_USERNAME}" ] || [ -z "${DOCKER_HUB_READ}" ]; then
+            echo "Docker Hub username or token not set; using anonymous pulls (base image is public)."
             exit 0
           fi
-          if ! printf '%s' "${ROCM_SHARED_KEY}" | bash scripts/ci/docker_cmd.sh login -u rocmshared --password-stdin; then
+          if ! printf '%s' "${DOCKER_HUB_READ}" | bash scripts/ci/docker_cmd.sh login -u "${DOCKER_HUB_USERNAME}" --password-stdin; then
             echo "::warning::Docker Hub login failed; continuing with anonymous pulls."
           fi
 
