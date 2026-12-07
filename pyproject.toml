@@ -249,6 +249,10 @@ chat-ui = [
     #     Verified: chat-all,cia,tests on py3.13 gave chainlit 2.3.0 under the
     #     old 1.3.0 floor.
     "chainlit>=2.6.0; python_version >= '3.11' and python_version < '3.14'",
+    # Chainlit's Literal AI dependency brings in Traceloop, which still imports
+    # LogExporter. OpenTelemetry 1.46 removed it. Drop this cap once Traceloop
+    # supports the newer SDK.
+    "opentelemetry-sdk<1.46; python_version >= '3.11' and python_version < '3.14'",
 ]
 
 # For hosts whose Python links sqlite3 older than sqlite-vec's floor (CentOS
