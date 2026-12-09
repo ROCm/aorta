@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-09T15:04:25.774190+00:00",
+  "build": {
+    "lane": "canary",
+    "base_image": "rocm/pytorch:latest@sha256:fe66c7b7b2d746d028471685eab44b399c8a31b89a66bf5ca6c6473cd5432fb1",
+    "amd_aorta_version": null,
+    "torch": null,
+    "hip": null,
+    "rocm": null,
+    "upstream_run_id": null,
+    "head_sha": "cfb2f907626ba61d0c1786428e2742b02654d8db",
+    "wheel_file": null
+  },
+  "summary": {
+    "total": 0,
+    "pass": 0,
+    "fail": 0,
+    "record": 0,
+    "skip": 0
+  },
+  "entries": [],
+  "error": "canary produced no usable results document (exit 1); it failed before the evaluator wrote one, or wrote one that does not parse"
+}
