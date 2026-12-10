@@ -1,0 +1,15 @@
+{
+  "cases": [
+    "waitcheck",
+    "consan-clean",
+    "consan-racy",
+    "fpsan-match",
+    "fpsan-mismatch"
+  ],
+  "commit": "cfb2f907626ba61d0c1786428e2742b02654d8db",
+  "date": "2026-12-10T14:13:41+00:00",
+  "gate": true,
+  "gpu": "gfx950",
+  "run": "2026-12-10T141341-48544310445",
+  "run_url": "https://github.com/ROCm/aorta/actions/runs/48544310445"
+}
