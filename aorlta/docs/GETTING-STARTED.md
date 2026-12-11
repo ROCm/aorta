@@ -91,9 +91,9 @@ train.
 
 The commands below use the stand-in configs, whose kernel dataset is not published. Without it, make the first GPU
 run the arithmetic example instead: `configs/arith-score.yaml`, then `configs/arith-train.yaml`. It needs one GPU
-and none of the check tools, and its prompts are in the checkout: point `data.prompt_pools` at
-`examples/qa/arith/heldout` for the score run and at `examples/qa/arith/train` for the training run.
-[TUTORIAL.md](TUTORIAL.md) ("A second example") describes it.
+and none of the check tools, and its prompts are in the checkout: point `data.prompt_pools` at the absolute path
+of `examples/qa/arith/heldout` for the score run and of `examples/qa/arith/train` for the training run (a site
+file for each, or the paths in the two configs). [TUTORIAL.md](TUTORIAL.md) ("A second example") describes it.
 
 First the score run:
 
@@ -202,9 +202,9 @@ On a node other people use: give the run the GPU indices that are free (`rocm-sm
 share a node (`sbatch --exclusive=user -w <node> ...`, on a partition that allows it) when their configs name
 disjoint GPUs and each has its own `run.run_id` and `reward.remote.socket_dir`: a job claims its GPUs and its
 `/dev/shm` directories, and ends with exit 89 when a job Slurm still runs holds one of them. Engine ports need no
-setting: with `rollout.port_base` null, the default, each engine start picks a free window of ports. A job removes
-only the containers of jobs Slurm no longer runs. The header of `jobs/aorlta-run.sbatch` has the rest ("Two runs on
-one node").
+setting: with `rollout.port_base` null, the default, each engine start picks a free window of ports. A job never
+removes a container of another job that Slurm still runs. The header of `jobs/aorlta-run.sbatch` has the rest
+("Two runs on one node").
 
 ## Models, checkpoints and adapters
 
