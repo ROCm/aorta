@@ -410,3 +410,35 @@ maintains AORLTA and reads them. Feedback on these docs is as welcome as a bug r
 - A hung candidate kernel costs its ASan check the full 45 s limit (ConSan's limit is 30 s in `standin.yaml`).
 - Score runs: an adapter's merge (and so a scored export of a trained checkpoint) has run only in the CPU tests, `rollout.K` must be at least 2, and a pass whose groups
   give K identical answers too often stops, as a training iteration does.
+
+Met when training and scoring a task of one's own as a plugin, each with what to do today:
+
+- **The prompts of an iteration cannot be shaped.** The pool, `orchestrator.run_seed` and the iteration number fix
+  them (`orchestrator/state.py`): each epoch is one seeded order of the whole pool, cut into blocks of `rollout.P`.
+  There is no setting for a mix: a share per kind of prompt, a prompt shown more often, an order of your own.
+  Today: the pool decides, so put into it what an epoch should show (every entry needs a prompt id of its own),
+  and read the prompts an iteration will get from `select_prompts` in that module before you submit.
+- **The KL penalty's value is not recorded.** `trainer.kl_beta` (0 by default) adds to the loss a penalty for moving
+  away from the base model. `trainer.loss` in an iteration's `summary.json` includes it, but `trainer.kl` there is
+  always null, and TensorBoard has no scalar for it. Today: to see what the penalty does, compare with a run
+  without it.
+- **Identical answers are checked side by side.** A check's result is cached once it is settled. Identical answers
+  to one task that arrive while the first is still being checked each run the checks; only later ones get the
+  cached result. So repeated answers save little check time within an iteration, and a check that can give two
+  results for one answer can score identical answers of a group differently. Today: make a check's result depend
+  on the answer alone.
+- **The merge tool takes a plain base and a PEFT-named adapter only.** `tools/merge_base_adapter.py`, which a score
+  run with `model.adapter_dir` calls, refuses a base directory that holds a `merge-manifest.json`, that is, a model
+  the tool merged earlier; the score run stops with `model_merge_failed`. Today, for an adapter trained on such a
+  model: use a directory with the same files except that manifest (a copy, or links to them) as `model.base_dir`,
+  in every run you compare, since `tools/eval_compare.py` compares the base by its files. The tool also refuses
+  adapter tensors whose names lack PEFT's `base_model.model.` prefix: save the adapter with PEFT or
+  `tools/export_adapter.py`, or add the prefix to the names.
+- **A merge that fails its checks in a score run leaves little to read.** `run_result.json` keeps the tool's exit
+  code and the end of its stderr. The tool's summary and its `merge-manifest.json`, which name the check that
+  failed, are under `<sync.dir>/<run id>/`, which the run removes when it ends. Today: run the same merge by hand
+  (`python tools/merge_base_adapter.py merge --base DIR --adapter DIR --out DIR`) and read its output.
+- **A leg's name says what kind of check it is.** Logs are kept under `evidence/` only for legs named `san.*` or
+  `ref.*` (and the source the parse gate wrote), and the summary counts a failed `gate.*` leg as a gate failure. A
+  leg under another prefix runs and is scored, but its logs are not kept. Today: name a gate `gate.<name>` and any
+  other check `ref.<name>`, as the examples do.

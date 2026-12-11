@@ -9,11 +9,11 @@ measure it". [ADAPTING.md](ADAPTING.md) says how to plug in your own task.
 
 This guide is the order to do things in. Paths are relative to `aorlta/` in a checkout of this repository.
 
-A few passages describe parts added by separate pull requests, which are not in a checkout until those merge: plugins
-for a task of your own ([#611](https://github.com/ROCm/aorta/pull/611)), the adapter exporter
+A few passages name the pull request that added the part they describe: plugins for a task of your own
+([#611](https://github.com/ROCm/aorta/pull/611)), the adapter exporter
 ([#612](https://github.com/ROCm/aorta/pull/612)), and the worked examples, `examples/qa` and `examples/hip-kernels`
-with their `qa-*`, `arith-*` and `hipk-*` configs ([#613](https://github.com/ROCm/aorta/pull/613)). Each such passage
-names its pull request.
+with their `qa-*`, `arith-*` and `hipk-*` configs ([#613](https://github.com/ROCm/aorta/pull/613)). All three are
+merged, so these parts are in a checkout of `main`.
 
 ## What you need
 
@@ -27,7 +27,7 @@ names its pull request.
 | model | `Qwen/Qwen3.5-4B` at revision `851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a` | The job runs offline, so download it first: `HF_HOME=<cache> hf download Qwen/Qwen3.5-4B --revision 851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a`. `model.base_dir` is the snapshot directory under `<cache>/hub/`. Another Qwen3.5 size or a fine-tune of one, or a dense Qwen3 (`configs/arith-*-qwen3-*.yaml`), is the supported change: the family is read from the snapshot's `config.json` (`model_family.py`), and the control tokens from its tokenizer and chat template. |
 | prompts | a pool of your own | The stand-in configs read a kernel dataset (`kernels.json` and `listings/`) that is not published. `examples/standin-pool/` shows its format but is too small for a run: the stand-in landing check alone picks 40 kernels of 60 to 400 instructions. |
 | stand-in check tools | only for the stand-in profiles | `standin-static` runs rocjitsu's `rj_waitcheck` (ROCm/rocm-systems branch `shared/rocjitsu/sanitizers`, built from source, with a libstdc++ that has GLIBCXX_3.4.31); `standin-gpu` adds ConSan (`librocjitsu_dbi_hooks.so` from the same build) and ASan (the ROCm 7.0.2 `*-asan` packages' `lib/asan`), through aorta's sanitizer backends. None of these is packaged; a task with checks of its own needs none of them. |
-| aorta checkout | every GPU run | aorta at commit `d22f6116235c05395a0241a83d6f7e952a988454`, at `AORLTA_AORTA_ROOT` (default `/opt/aorta`). The job's import pre-flight loads two of its sanitizer backends whatever the check profile (`jobs/aorlta-imports-check.py`), and stops with exit 99 if it cannot, so a task with checks of its own needs it too for now; with [#611](https://github.com/ROCm/aorta/pull/611) the pre-flight loads them only when the profile names an aorta adapter. The stand-in checks also use it at run time. |
+| aorta checkout | only for the stand-in profiles | aorta at commit `d22f6116235c05395a0241a83d6f7e952a988454`, at `AORLTA_AORTA_ROOT` (default `/opt/aorta`). The job's import pre-flight (`jobs/aorlta-imports-check.py`) loads two of its sanitizer backends when the check profile names an aorta adapter (`standin.rj_waitcheck`, `standin.aorta_consan`, `standin.aorta_asan`), and stops with exit 99 if it cannot; the stand-in checks also use it at run time. A task with checks of its own, such as the worked examples, needs no aorta checkout. |
 
 ## 1. Install and run the CPU tests
 
@@ -74,8 +74,8 @@ and set the job's environment (the full list is in the header of `jobs/aorlta-ru
 ```bash
 export AORLTA_SITE=/path/to/site.yaml AORLTA_VENV=~/venvs/aorlta TS_SRC=/path/to/tokenspeed
 export AORLTA_HF_HOME=/path/to/hf-cache AORLTA_TMPDIR=/path/to/tmp   # both visible to the docker daemon
-export AORLTA_AORTA_ROOT=/path/to/aorta-d22f6116   # every GPU run until #611: the import pre-flight needs it (exit 99)
-# the stand-in profiles only:
+# the stand-in profiles only (without the aorta checkout their import pre-flight ends the job, exit 99):
+export AORLTA_AORTA_ROOT=/path/to/aorta-d22f6116
 export AORLTA_ROCJITSU_ROOT=... AORLTA_LIBSTDCXX_SHIM=... AORLTA_ASAN_LIB=...
 ```
 
@@ -87,7 +87,15 @@ export AORLTA_ROCJITSU_ROOT=... AORLTA_LIBSTDCXX_SHIM=... AORLTA_ASAN_LIB=...
 Score the base model first (`orchestrator.mode: score`): the same rollouts and checks with no training, so it shows
 whether the checks settle and whether the reward separates answers, before any training time is spent. Then train.
 These are two separate jobs, each submitted from `aorlta/` with its config committed; a score run never goes on to
-train. First the score run:
+train.
+
+The commands below use the stand-in configs, whose kernel dataset is not published. Without it, make the first GPU
+run the arithmetic example instead: `configs/arith-score.yaml`, then `configs/arith-train.yaml`. It needs one GPU
+and none of the check tools, and its prompts are in the checkout: point `data.prompt_pools` at the absolute path
+of `examples/qa/arith/heldout` for the score run and of `examples/qa/arith/train` for the training run (a site
+file for each, or the paths in the two configs). [TUTORIAL.md](TUTORIAL.md) ("A second example") describes it.
+
+First the score run:
 
 ```bash
 mkdir -p runs && CONFIG=configs/score-standin.yaml sbatch jobs/aorlta-run.sbatch
@@ -189,10 +197,14 @@ still fits beside an engine only with `gpu_memory_utilization` lowered. An engin
 (no tensor parallelism here), so a model whose bf16 weights do not fit in an engine's share (about 60B parameters
 at 0.45 of 288 GiB) does not fit at all.
 
-On a node other people use: give the run the GPU indices that are free (`rocm-smi` shows them), lower
-`rollout.gpu_memory_utilization`, and keep to one AORLTA job per node. Engines listen on fixed host ports (20000 +
-2000 x engine index), and the job removes any `aorlta-run-*` container it finds when it starts, taking it for one a
-cancelled job left behind. The job asks Slurm for the whole node (`--exclusive`).
+On a node other people use: give the run the GPU indices that are free (`rocm-smi` shows them) and lower
+`rollout.gpu_memory_utilization`. The job asks Slurm for the whole node (`--exclusive`). Two of your own jobs can
+share a node (`sbatch --exclusive=user -w <node> ...`, on a partition that allows it) when their configs name
+disjoint GPUs and each has its own `run.run_id` and `reward.remote.socket_dir`: a job claims its GPUs and its
+`/dev/shm` directories, and ends with exit 89 when a job Slurm still runs holds one of them. Engine ports need no
+setting: with `rollout.port_base` null, the default, each engine start picks a free window of ports. A job never
+removes a container of another job that Slurm still runs. The header of `jobs/aorlta-run.sbatch` has the rest
+("Two runs on one node").
 
 ## Models, checkpoints and adapters
 
@@ -219,6 +231,7 @@ The job's exit status says where it stopped; its log says why.
 | exit | meaning | what to do |
 |---|---|---|
 | 0 / 3 | the run completed / stopped | a stop's reason is in `run_result.json` |
+| 89 | a job Slurm still runs on this node holds a GPU or a `/dev/shm` directory this run names | give the run other GPUs, or another `run.run_id` and `reward.remote.socket_dir`; the message names the job |
 | 90 | this node is in `AORLTA_EXCLUDE_NODES` | give `sbatch --exclude` the same list |
 | 91 | not inside a Slurm job | submit with `sbatch` |
 | 92 | not submitted from the package root | `cd aorlta` first |
@@ -244,4 +257,5 @@ Stops that a run reports in `run_result.json`, and what they usually mean:
 
 Good to know: a run id is used once (copy the config under a new `run.run_id` for a new run); a score run is never
 resumed; `RESUME=1` resumes a training run from its last checkpoint; and `KILL_AFTER_ITER=n` is the kill-and-resume
-drill. The weight slots live in `/dev/shm` and are removed when the run ends.
+drill. The weight slots live in `/dev/shm` and are removed when the run ends. What the framework does not do yet,
+and what to do instead, is in the README's "Known limits".
