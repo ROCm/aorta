@@ -427,12 +427,6 @@ Met when training and scoring a task of one's own as a plugin, each with what to
   cached result. So repeated answers save little check time within an iteration, and a check that can give two
   results for one answer can score identical answers of a group differently. Today: make a check's result depend
   on the answer alone.
-- **A run that never steps stops with a misleading reason.** Five iterations in a row that change nothing on the
-  engines stop a run with `noop_streak`, and the reason always reads "the merged update rounded away on every
-  engine". That is the cause only when steps were taken. When none was, each iteration's `summary.json` says why
-  under `warnings`: `zero_advantage` (in every group all samples got the same reward, so there was nothing to learn
-  from) or `no_trainable_samples`. Today: read those warnings; with `zero_advantage`, look at the reward, which does
-  not tell the answers to a prompt apart.
 - **The merge tool takes a plain base and a PEFT-named adapter only.** `tools/merge_base_adapter.py`, which a score
   run with `model.adapter_dir` calls, refuses a base directory that holds a `merge-manifest.json`, that is, a model
   the tool merged earlier; the score run stops with `model_merge_failed`. Today, for an adapter trained on such a
