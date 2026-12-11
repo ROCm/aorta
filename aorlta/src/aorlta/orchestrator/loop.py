@@ -615,8 +615,15 @@ class Orchestrator:
             except Exception as exc:  # noqa: BLE001 - the eval being down never stops training
                 log.warning("eval hook: %s", describe_error(exc, self.source))
         if self.noop_streak >= NOOP_STOP:
-            raise RunStopped("noop_streak", {"iterations": self.noop_streak,
-                                             "why": "the merged update rounded away on every engine; it is not learning"})
+            # What this iteration lacked; the earlier ones of the streak say theirs in their summaries' warnings.
+            if step is not None:
+                why = "the merged update rounded away on every engine; it is not learning"
+            elif trained == 0:
+                why = "no step was taken: no sample was trainable (warning no_trainable_samples); it is not learning"
+            else:
+                why = ("no step was taken: in every group all samples got the same reward, so there was nothing to "
+                       "learn from (warning zero_advantage); it is not learning")
+            raise RunStopped("noop_streak", {"iterations": self.noop_streak, "why": why})
 
     def _barrier(self, where: str, n: int) -> None:
         try:

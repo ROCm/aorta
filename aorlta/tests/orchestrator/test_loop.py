@@ -264,6 +264,22 @@ def test_noop_iterations_warn_at_two_and_stop_at_five(make_spec):
     s = [read_summary(r.cfg.run_dir, n) for n in (1, 2, 5)]
     assert [x["noop_streak"] for x in s] == [1, 2, 5] and [x["sync"]["landing"] for x in s] == ["NOOP"] * 3
     assert "noop_steps" not in s[0]["warnings"] and "noop_steps" in s[1]["warnings"]
+    assert r.trainer.steps == 5 and res["stop"]["detail"]["why"].startswith("the merged update rounded away")
+
+
+@pytest.mark.parametrize("spec, warning, why", [
+    ({"reward": {"constant": 0.5}}, "zero_advantage", "in every group all samples got the same reward"),
+    ({"trainer": {"min_scored": 9}}, "no_trainable_samples", "no sample was trainable"),  # K is 8
+])
+def test_a_noop_stop_after_iterations_without_a_step_says_no_step_was_taken(make_spec, spec, warning, why):
+    """No update was merged in these runs, so the stop must not say that one rounded away."""
+    r, res = run(make_spec(iterations=7, eval_every=None, pool_size=16, engine=NO_ERRORS, **spec))
+    assert res["status"] == "stopped" and res["stop"]["reason"] == "noop_streak"
+    assert complete_iterations(r.cfg.run_dir) == [1, 2, 3, 4, 5] and r.trainer.steps == 0
+    assert all(warning in read_summary(r.cfg.run_dir, n)["warnings"] for n in (1, 5))
+    detail = res["stop"]["detail"]
+    assert detail["iterations"] == 5 and detail["why"].startswith("no step was taken: ")
+    assert why in detail["why"] and warning in detail["why"] and "rounded away" not in detail["why"]
 
 
 def test_the_eval_being_down_never_stops_training(make_spec):
