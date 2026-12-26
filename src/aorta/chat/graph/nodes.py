@@ -2239,6 +2239,17 @@ async def _act_native(state: AgentState, escalated: bool = False) -> dict[str, A
     return (await _run_native_loop(state, escalated=escalated)).result
 
 
+def _ordered_arguments(value: Any) -> Any:
+    """Ignore mapping order at any depth without changing what the tool sees."""
+    if isinstance(value, dict):
+        # Text actions accept Python literals, including mixed key types
+        # and tuples. JSON would conflate e.g. a tuple with a list.
+        return {k: _ordered_arguments(value[k]) for k in sorted(value, key=repr)}
+    if isinstance(value, (list, tuple)):
+        return type(value)(_ordered_arguments(item) for item in value)
+    return value
+
+
 def _call_signature(name: str, kwargs: dict | None) -> str:
     """Identity of a tool call, for the duplicate guard.
 
@@ -2259,7 +2270,7 @@ def _call_signature(name: str, kwargs: dict | None) -> str:
     covers the within-loop case, where two channel markers on one tool would
     otherwise be two calls.
     """
-    return f"{_normalise_tool_name(name)}({sorted((kwargs or {}).items())})"
+    return f"{_normalise_tool_name(name)}({_ordered_arguments(kwargs or {})!r})"
 
 
 def _prior_results_msg(prior_calls: list[tuple[str, dict, str]]) -> str:
