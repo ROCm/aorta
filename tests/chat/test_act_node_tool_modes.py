@@ -23,6 +23,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain_core.tools import tool
 
 from aorta.chat.graph import nodes
 from aorta.chat.graph.nodes import (
@@ -2102,6 +2103,36 @@ class TestTheRetryDoesNotRunATextProtocolToolASecondTime:
         assert result["messages"][0].content == "Here are the files."
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(("order", "runs"), [([1, 2], 1), ([2, 1], 2)])
+    async def test_nested_keys_are_unordered_but_lists_are_not(
+        self, text_mode, tool_mode_not_chosen, order, runs
+    ):
+        """Switching protocols must not repeat a plugin's side effect (#495)."""
+        submitted = []
+
+        @tool
+        def submit(items: list[dict]) -> str:
+            """Submit jobs in order."""
+            submitted.append(items)
+            return "submitted"
+
+        action = 'ACTION: submit(items=[{"name": "job", "order": [1, 2]}])'
+        retry = _tool_call("submit", {"items": [{"order": order, "name": "job"}]})
+        plain, _ = _fake_llm(
+            [AIMessage(content="", tool_calls=[retry]), AIMessage(content="Done.")]
+        )
+        replies = iter([AIMessage(content=action)])
+        plain.ainvoke.side_effect = lambda *_a, **_kw: next(replies, _dead_end_reply())
+        with (
+            patch("aorta.chat.graph.nodes._get_llm", return_value=plain),
+            patch.dict(TOOL_REGISTRY, {"submit": submit}),
+        ):
+            result = await act_node(_state())
+        assert len(submitted) == runs
+        assert len(result["tool_trace"]) == runs
+        assert result["messages"][0].content == "Done."
+
+    @pytest.mark.asyncio
     async def test_the_retry_is_shown_the_result_it_must_not_ask_for(
         self, text_mode, tool_mode_not_chosen
     ):
@@ -2204,6 +2235,11 @@ class TestTheRetryDoesNotRunATextProtocolToolASecondTime:
         )
         assert _call_signature("f", {}) == _call_signature("f", None)
         assert _call_signature("f", {"a": 1}) != _call_signature("f", {"a": 2})
+        # The text protocol also accepts Python literals outside JSON.
+        assert _call_signature("f", {"a": {1: "x", "1": "y"}}) == _call_signature(
+            "f", {"a": {"1": "y", 1: "x"}}
+        )
+        assert _call_signature("f", {"a": (1, 2)}) != _call_signature("f", {"a": [1, 2]})
 
 
 class TestADuplicateOnlyRetryStillCountsAsAWorkingProtocol:
